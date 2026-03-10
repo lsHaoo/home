@@ -1,0 +1,48 @@
+# 完全离线版的 OpenCode Web 应用构建
+FROM node:18-alpine AS deps
+WORKDIR /app
+
+# 复制并修改 package.json - 移除外部依赖
+COPY packages/app/package.json packages/app/package-lock* ./
+# 移除需要外网访问的依赖（如果有）
+RUN sed -i 's/"@opencode-ai\/sdk": "workspace:\*"/"@opencode-ai\/sdk": "file:\/app\/packages\/sdk"/' package.json && \
+    sed -i 's/"@opencode-ai\/ui": "workspace:\*"/"@opencode-ai\/ui": "file:\/app\/packages\/ui"/' package.json
+
+# 安装依赖
+RUN npm ci --only=production --no-audit --prefer-offline
+
+# 构建阶段
+FROM node:18-alpine AS builder
+WORKDIR /app
+# 复制依赖
+COPY --from=deps /app/node_modules ./node_modules
+# 复制源代码
+COPY packages/app ./
+COPY packages/sdk ./packages/sdk
+COPY packages/ui ./packages/ui
+COPY packages/util ./packages/util
+# 复制服务器
+COPY server.js ./
+# 构建应用
+RUN npm run build
+
+# 生产阶段
+FROM node:18-alpine AS runner
+WORKDIR /app
+# 创建非 root 用户
+RUN addgroup --system --gid 1001 nodejs
+RUN adduser --system --uid 1001 nodejs
+# 复制构建产物
+COPY --from=builder --chown=nodejs:nodejs /app/dist ./dist
+COPY --from=builder --chown=nodejs:nodejs /app/public ./public
+COPY --from=builder --chown=nodejs:nodejs /app/server.js ./server.js
+# 复制 package.json
+COPY packages/app/package.json ./
+# 安装生产依赖
+RUN npm ci --only=production && npm cache clean --force
+# 切换用户
+USER nodejs
+# 暴露端口
+EXPOSE 3000
+# 启动命令
+CMD ["node", "server.js"]

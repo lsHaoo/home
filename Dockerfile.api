@@ -1,0 +1,15 @@
+FROM node:18-alpine
+WORKDIR /app
+# 复制 package.json
+COPY packages/*/package.json ./
+RUN npm ci --only=production && npm cache clean --force
+# 复制源代码
+COPY packages/function ./packages/function
+# 复制其他必要的包
+COPY packages/sdk ./packages/sdk
+COPY packages/ui ./packages/ui
+COPY packages/util ./packages/util
+# 暴露端口
+EXPOSE 3001
+# 启动命令
+CMD ["node", "packages/function/src/api.ts"]

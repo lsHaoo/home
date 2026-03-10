@@ -1,0 +1,46 @@
+version: '3.8'
+
+services:
+  # OpenCode Web 应用
+  opencode-web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - VITE_API_URL=http://localhost:3001/api  # 如果你需要后端 API
+      - VITE_PUBLIC_URL=http://your-internal-ip:3000
+    volumes:
+      - ./packages/app:/app
+      - /app/node_modules
+    restart: unless-stopped
+
+  # 可选：OpenCode API 服务
+  opencode-api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    ports:
+      - "3001:3001"
+    environment:
+      - NODE_ENV=production
+      - DATABASE_URL=sqlite:./opencode.db
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
+    depends_on:
+      - redis
+
+  # Redis 缓存（可选）
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+
+volumes:
+  redis_data:
